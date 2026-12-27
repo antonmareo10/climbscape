@@ -3,7 +3,7 @@
 **Legendary cycling climbs as table-top 3D reliefs you can ride, compare and lay on your own table.**
 A native PICO OS 6 app built with the PICO Spatial SDK (Kotlin, Native Spatial SDK track).
 
-**Demo video (2:30, real emulator capture):** https://youtu.be/FJARXMSsB9Y
+**Demo video (2:37, real emulator capture with the app's own sound):** https://youtu.be/h1SHO77D0j0
 
 ![The Angliru relief in a volumetric window](docs/images/relief-angliru.jpg)
 
