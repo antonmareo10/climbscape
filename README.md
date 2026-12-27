@@ -15,11 +15,11 @@ so you can see in a glance where it hurts and how the road fights the mountain.
 
 | | |
 |---|---|
-| **Atlas** (planar window) | Pick a climb; read length, climbing, average and steepest gradients and summit height; scrub the gradient-coloured profile. |
+| **Atlas** (planar window) | Pick a climb; read length, climbing, average and steepest gradients and summit height; tap the gradient-coloured profile to move the rider. |
 | **3D relief** (volumetric window) | The terrain and the road at table scale. Drag to turn it; look at the road and pinch to jump the rider there. Vertical scale: true 1×, 1.5×, 2× or 3×. |
 | **Ride it** | Set your power in W/kg and watch a rider climb at 60× speed, with live km, altitude, gradient and time. Times come from a physics model, not a guess. |
 | **Compare** | Open a second climb in its own volumetric window, optionally at the same scale, and race both riders on the same clock. |
-| **Table mode** | A Mixed (passthrough) Full Space stage. Plane detection finds a real table (or bed, sofa, cabinet) and lays the relief on it (up to 1.1 m wide), so you can walk around the mountain. |
+| **Table mode** | A Mixed (passthrough) Full Space stage. Plane detection picks a table, then a bed, then any furniture-height surface within 4 m, and lays the relief on it (up to 1.1 m wide), so you can walk around the mountain. |
 
 | Atlas + relief | Table mode on a detected surface |
 |---|---|
@@ -41,17 +41,18 @@ All images are screenshots of the app running in the official PICO OS 6 emulator
 - **Full Space + passthrough**: `Stage` opened with `StageStyle.Mixed`; the windows are minimized while the stage
   is open and restored when you leave.
 - **Scene understanding**: `PlaneTrackingManager` with semantic labels, behind the `com.picovr.permission.SPATIAL_DATA`
-  runtime permission. Tables win, then beds, then any furniture-height horizontal surface; if nothing is found
+  runtime permission. Tables win, then beds, then any furniture-height horizontal surface within 4 m; if nothing is found
   (or the permission is denied) the relief floats at table height in front of you and says why.
 - **Eye and hand input**: gaze + pinch on the 3D road (`detectSpatialTapGesture`, converted from view space into
   the terrain's local space) and pinch-drag to rotate (`detectSpatialDragGesture`).
 - **PICO design system**: `SegmentControl`, buttons and colour scheme on the system glass material.
 - **Comfort details**: reliefs are tilted 18° towards you and turned so their lowest edge faces you; vertical
-  exaggeration is capped so a summit never rises above eye level in a window.
+  exaggeration is capped (28 cm of relief in a window, 45 cm on a table) so the summit stays low in the volume.
 
 ## Install and test
 
-Works on the PICO OS 6 emulator (PICO CLI) and on PICO OS 6 devices.
+Tested on the PICO OS 6 emulator (PICO CLI 1.0.1). Built for PICO OS 6 devices, but not yet run on a headset.
+Table mode has been tested only in the emulator's bedroom, where it picks the bed.
 
 1. Download `climbscape-1.0.0.apk` from the [latest release](../../releases/latest).
 2. Install it: `adb install climbscape-1.0.0.apk`
@@ -93,10 +94,11 @@ python tools/build_climbs.py <dem_tiles_dir> app/src/main/assets
   provided under COPERNICUS by the European Union and ESA.
 - **Roads**: © OpenStreetMap contributors, available under the Open Database License (ODbL 1.0). The route
   files in `data/gpx/` and the route data derived from them are offered under the ODbL.
-- Elevation is sampled from the DEM every 20 m and smoothed over 200 m, so figures can differ from official
-  climb sheets.
+- Elevation is sampled from the DEM every 20 m and smoothed over 200 m, so figures can differ a little from
+  published climb sheets.
 - Ride times use a steady-state power model (gravity, rolling resistance and air drag, with air density falling
-  with altitude) for a 70 kg rider on an 8 kg bike. Wind, road surface, pacing and fatigue are not modelled:
+  with altitude) for a 70 kg rider on an 8 kg bike: Crr 0.004, CdA 0.32 m², 97.6 % drivetrain efficiency, solved on
+  every ~100 m segment (`RideModel.kt`). Wind, road surface, pacing and fatigue are not modelled:
   it is an estimate, not a prediction.
 
 ## How it was built
@@ -105,7 +107,11 @@ Climbscape was made by Antonio González Fernández with **Claude Code** (Anthro
 Claude Opus 5.5) and the **PICO CLI 1.0.1**. The agent proposed the concept, wrote the Kotlin app and the Python
 data pipeline, and tested every change itself: it built and installed the APK, drove the emulator with
 `pico-cli interact` (clicking buttons through accessibility), took screenshots with `pico-cli capture`, read
-logcat, and iterated on what it saw. The PICO SDK reference bundled with the CLI was its main documentation.
+logcat, and iterated on what it saw. The PICO SDK reference bundled with the CLI was its main documentation;
+Claude Code also launched **Claude Fable 5.2** sub-agents to read and summarise that reference and the hackathon
+rules, and to review the submission. `pico-cli interact` cannot perform 3D gestures, so the tap-on-road and
+drag-to-rotate gestures were tested with real mouse clicks in the emulator window. No AI-generated images, video
+or audio are used in the app or the demo video.
 
 ## Licence
 
