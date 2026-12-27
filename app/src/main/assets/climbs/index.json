@@ -1,0 +1,74 @@
+[
+ {
+  "id": "angliru",
+  "name": "Alto de l'Angliru",
+  "region": "Asturias",
+  "country": "Spain",
+  "length_m": 12748,
+  "summit_elev_m": 1553,
+  "net_gain_m": 1242,
+  "avg_grade_pct": 9.7,
+  "max_1km_grade_pct": 17.1,
+  "max_100m_grade_pct": 23.6
+ },
+ {
+  "id": "covadonga",
+  "name": "Lagos de Covadonga",
+  "region": "Asturias",
+  "country": "Spain",
+  "length_m": 12770,
+  "summit_elev_m": 1124,
+  "net_gain_m": 900,
+  "avg_grade_pct": 7.0,
+  "max_1km_grade_pct": 11.9,
+  "max_100m_grade_pct": 16.7
+ },
+ {
+  "id": "alpe-dhuez",
+  "name": "Alpe d'Huez",
+  "region": "Isère",
+  "country": "France",
+  "length_m": 13818,
+  "summit_elev_m": 1854,
+  "net_gain_m": 1133,
+  "avg_grade_pct": 8.2,
+  "max_1km_grade_pct": 11.6,
+  "max_100m_grade_pct": 17.6
+ },
+ {
+  "id": "ventoux",
+  "name": "Mont Ventoux (Bédoin)",
+  "region": "Vaucluse",
+  "country": "France",
+  "length_m": 21489,
+  "summit_elev_m": 1894,
+  "net_gain_m": 1581,
+  "avg_grade_pct": 7.4,
+  "max_1km_grade_pct": 11.5,
+  "max_100m_grade_pct": 13.1
+ },
+ {
+  "id": "tourmalet",
+  "name": "Col du Tourmalet",
+  "region": "Hautes-Pyrénées",
+  "country": "France",
+  "length_m": 18860,
+  "summit_elev_m": 2116,
+  "net_gain_m": 1403,
+  "avg_grade_pct": 7.4,
+  "max_1km_grade_pct": 10.6,
+  "max_100m_grade_pct": 14.4
+ },
+ {
+  "id": "stelvio",
+  "name": "Passo dello Stelvio",
+  "region": "Lombardy",
+  "country": "Italy",
+  "length_m": 24852,
+  "summit_elev_m": 2761,
+  "net_gain_m": 1849,
+  "avg_grade_pct": 7.4,
+  "max_1km_grade_pct": 10.8,
+  "max_100m_grade_pct": 20.4
+ }
+]
