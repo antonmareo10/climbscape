@@ -3,6 +3,8 @@
 **Legendary cycling climbs as table-top 3D reliefs you can ride, compare and lay on your own table.**
 A native PICO OS 6 app built with the PICO Spatial SDK (Kotlin, Native Spatial SDK track).
 
+**Demo video (2:30, real emulator capture):** https://youtu.be/FJARXMSsB9Y
+
 ![The Angliru relief in a volumetric window](docs/images/relief-angliru.jpg)
 
 Six climbs from open data: Alto de l'Angliru, Lagos de Covadonga, Alpe d'Huez, Mont Ventoux (Bédoin),
@@ -17,7 +19,7 @@ so you can see in a glance where it hurts and how the road fights the mountain.
 | **3D relief** (volumetric window) | The terrain and the road at table scale. Drag to turn it; look at the road and pinch to jump the rider there. Vertical scale: true 1×, 1.5×, 2× or 3×. |
 | **Ride it** | Set your power in W/kg and watch a rider climb at 60× speed, with live km, altitude, gradient and time. Times come from a physics model, not a guess. |
 | **Compare** | Open a second climb in its own volumetric window, optionally at the same scale, and race both riders on the same clock. |
-| **Table mode** | A Mixed (passthrough) Full Space stage. Plane detection finds a real table (or bed, sofa, cabinet) and lays a 1.1 m relief on it, so you can walk around the mountain. |
+| **Table mode** | A Mixed (passthrough) Full Space stage. Plane detection finds a real table (or bed, sofa, cabinet) and lays the relief on it (up to 1.1 m wide), so you can walk around the mountain. |
 
 | Atlas + relief | Table mode on a detected surface |
 |---|---|
