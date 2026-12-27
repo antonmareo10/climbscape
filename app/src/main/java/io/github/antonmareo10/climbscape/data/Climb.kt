@@ -32,6 +32,25 @@ data class Climb(
     val heightfieldN: Int,
     val heightfield: FloatArray,
 ) {
+    /** Highest terrain sample above the relief base, in model units (1.0 = longest horizontal side). */
+    val reliefTop: Float = heightfield.maxOrNull()?.takeIf { it > 0f } ?: 0.2f
+
+    /**
+     * Yaw (degrees) that turns the relief's lowest edge towards the viewer, so high ridges sit at the back instead of
+     * hiding the road. Rotation about +Y: 0 shows the south edge in front, 90 the west, 180 the north, -90 the east.
+     */
+    val viewYaw: Float = run {
+        val n = heightfieldN
+        if (n < 2 || heightfield.size < n * n) return@run 0f
+        fun edge(index: (Int) -> Int) = (0 until n).map { heightfield[index(it)] }.average()
+        listOf(
+            0f to edge { (n - 1) * n + it },   // south row
+            90f to edge { it * n },            // west column
+            180f to edge { it },               // north row
+            -90f to edge { it * n + n - 1 },   // east column
+        ).minBy { it.second }.first
+    }
+
     fun gradeClassIndex(grade: Float): Int {
         gradeClasses.forEachIndexed { i, c -> if (c.max == null || grade < c.max) return i }
         return gradeClasses.lastIndex

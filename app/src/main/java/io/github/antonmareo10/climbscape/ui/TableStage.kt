@@ -83,7 +83,7 @@ fun TableStage() {
     val mainId by ClimbStore.mainId.collectAsState()
     val climb = ClimbStore.climb(mainId)
     val ex by ClimbStore.exaggeration.collectAsState()
-    val holder = remember(mainId) { SceneHolder().apply { yaw = 0f } }
+    val holder = remember(mainId) { SceneHolder().apply { yaw = climb.viewYaw; maxReliefM = 0.45f } }
     var root by remember { mutableStateOf<Entity?>(null) }
     var spot by remember { mutableStateOf<TableSpot?>(null) }
     var status by remember { mutableStateOf("Looking for a table…") }

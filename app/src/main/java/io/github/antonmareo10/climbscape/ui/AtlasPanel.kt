@@ -76,6 +76,7 @@ fun AtlasPanel() {
     val scope = rememberCoroutineScope()
     val mainId by ClimbStore.mainId.collectAsState()
     val compareId by ClimbStore.compareId.collectAsState()
+    val sameScale by ClimbStore.sameScale.collectAsState()
     val wkg by ClimbStore.wattsPerKg.collectAsState()
     val exaggeration by ClimbStore.exaggeration.collectAsState()
     val playing by ClimbStore.playing.collectAsState()
@@ -205,6 +206,13 @@ fun AtlasPanel() {
                         }
                     }
                 }) { Text("Table mode") }
+            }
+            val shownEx = cappedExaggeration(main, reliefSize(main, mainId, compareId, sameScale), exaggeration)
+            if (shownEx < exaggeration) {
+                Text(
+                    "${main.name} is shown at ${fmt1(shownEx)}× in the window so its summit stays below eye level.",
+                    color = PicoTheme.colorScheme.labelSecondary, style = PicoTheme.typography.bodySmall
+                )
             }
             stageMessage?.let { Text(it, color = PicoTheme.colorScheme.alert, style = PicoTheme.typography.bodySmall) }
             if (choosingCompare) {

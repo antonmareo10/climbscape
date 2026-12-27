@@ -75,23 +75,32 @@ private val OnDarkSecondary = Color(0xFFB9C3CE)
 const val RELIEF_SIZE_M = 0.64f
 /** Height of the relief base inside the volume (the volume spans y = -0.36 .. +0.36). */
 const val RELIEF_BASE_Y = -0.29f
+/** Tallest a relief may stand in a window, so the summit stays below the viewer\'s eye line. */
+const val WINDOW_MAX_RELIEF_M = 0.28f
+/** In windows the relief is tilted towards the viewer so its surface, not its side, faces the eyes. */
+const val WINDOW_TILT_DEG = 18f
+/** Height of the tilted relief's centre in the volume (the near edge dips, the far edge rises). */
+const val WINDOW_PIVOT_Y = -0.20f
+/** A slight three-quarter turn reads as 3D better than a square-on view. */
+const val WINDOW_YAW_OFFSET = -20f
 
 /** Marks the rider marker entity of a slot so the RiderSystem can move it every frame. */
 class RiderComponent : Component() {
     var slot: Slot = Slot.MAIN
     var climbId: String = ""
     var lift: Float = 0f
+    /** Vertical exaggeration actually applied to this rider's relief (may be capped below the user's choice). */
+    var ex: Float = 1f
 }
 
 /** Moves every rider marker to the distance reached at the current simulated time. */
 class RiderSystem : System() {
     override fun update(context: SceneUpdateContext) {
-        val ex = ClimbStore.exaggeration.value
         context.scene.queryEntity(EntityQueryCondition.hasComponent(RiderComponent::class.java)).forEach { e ->
             val rc = e.components[RiderComponent::class.java] ?: return@forEach
             if (ClimbStore.climbIdFor(rc.slot) != rc.climbId) return@forEach
             val s = ClimbStore.climb(rc.climbId).sampleAt(ClimbStore.distanceFor(rc.slot))
-            e.components[TransformComponent::class.java]?.setPosition(Vector3(s.x, s.y * ex + rc.lift, s.z))
+            e.components[TransformComponent::class.java]?.setPosition(Vector3(s.x, s.y * rc.ex + rc.lift, s.z))
         }
     }
 }
@@ -106,9 +115,15 @@ internal object RiderSystemRegistry {
 internal class SceneHolder {
     var content: com.pico.spatial.core.container.SpatialViewContent? = null
     var table: Entity? = null
+    /** Optional parent of [table] that carries the size, position and a fixed tilt towards the viewer. */
+    var pivot: Entity? = null
+    var tiltDeg = 0f
     var scaled: MutableList<Entity> = mutableListOf()
     var summit: Entity? = null
+    var rider: Entity? = null
     var yaw = -20f
+    /** Tallest the relief may get in metres; keeps summits below eye level in the windows. */
+    var maxReliefM = WINDOW_MAX_RELIEF_M
     var appliedSize = -1f
     var appliedEx = -1f
     var appliedEpoch = -1
@@ -120,12 +135,14 @@ internal class SceneHolder {
         table?.components?.get(TransformComponent::class.java)?.setEulerAngles(EulerAngles(0f, yaw, 0f))
     }
 
-    fun apply(size: Float, ex: Float, climb: Climb) {
+    fun apply(size: Float, chosenEx: Float, climb: Climb) {
         val t = table ?: return
+        val ex = cappedExaggeration(climb, size, chosenEx, maxReliefM)
         if (size != appliedSize || base != appliedBase) {
-            t.components[TransformComponent::class.java]?.apply {
+            (pivot ?: t).components[TransformComponent::class.java]?.apply {
                 setScaleVector(Vector3(size, size, size))
                 setPosition(base)
+                if (pivot != null) setEulerAngles(EulerAngles(tiltDeg, 0f, 0f))
             }
             appliedSize = size
             appliedBase = base
@@ -134,9 +151,19 @@ internal class SceneHolder {
             scaled.forEach { it.components[TransformComponent::class.java]?.setScaleVector(Vector3(1f, ex, 1f)) }
             val top = climb.profile.last()
             summit?.components?.get(TransformComponent::class.java)?.setPosition(Vector3(top.x, top.y * ex, top.z))
+            rider?.components?.get(RiderComponent::class.java)?.ex = ex
             appliedEx = ex
         }
     }
+}
+
+/**
+ * The vertical exaggeration that can actually be shown: the user's choice, unless that would push the summit above
+ * [maxM]. True scale (1×) is always allowed.
+ */
+fun cappedExaggeration(climb: Climb, sizeM: Float, ex: Float, maxM: Float = WINDOW_MAX_RELIEF_M): Float {
+    val trueHeight = climb.reliefTop * sizeM
+    return if (trueHeight * ex <= maxM) ex else maxOf(1f, maxM / trueHeight)
 }
 
 /** Real-world-proportional size of a relief: with "same scale", the larger-area climb fills the volume. */
@@ -179,7 +206,9 @@ fun ReliefVolume(slot: Slot) {
 @Composable
 private fun ReliefScene(slot: Slot, climb: Climb) {
     val context = LocalContext.current
-    val holder = remember { SceneHolder() }
+    val holder = remember { SceneHolder().apply {
+        base = Vector3(0f, WINDOW_PIVOT_Y, 0f); tiltDeg = WINDOW_TILT_DEG; yaw = climb.viewYaw + WINDOW_YAW_OFFSET
+    } }
     val exState: State<Float> = ClimbStore.exaggeration.collectAsState()
     val sameScaleState = ClimbStore.sameScale.collectAsState()
     val mainIdState = ClimbStore.mainId.collectAsState()
@@ -188,7 +217,8 @@ private fun ReliefScene(slot: Slot, climb: Climb) {
 
     DisposableEffect(Unit) {
         onDispose {
-            holder.table?.destroy()
+            holder.pivot?.destroy()
+            holder.pivot = null
             holder.table = null
         }
     }
@@ -226,7 +256,10 @@ private fun ReliefScene(slot: Slot, climb: Climb) {
             val size = reliefSize(climb, mainIdState.value, compareIdState.value, sameScaleState.value)
             val table = buildRelief(holder, climb, slot, size, attachments.entity("summit"))
 
-            content.addEntity(table)
+            val pivot = Entity().apply { setName("pivot") }
+            pivot.addChild(table)
+            content.addEntity(pivot)
+            holder.pivot = pivot
             holder.table = table
             holder.apply(size, exState.value, climb)
             holder.applyYaw()
@@ -244,7 +277,7 @@ private fun ReliefScene(slot: Slot, climb: Climb) {
             holder.apply(size, exState.value, climb)
             if (epochState.value != holder.appliedEpoch) {
                 if (holder.appliedEpoch >= 0) {
-                    holder.yaw = -20f
+                    holder.yaw = climb.viewYaw + WINDOW_YAW_OFFSET
                     holder.applyYaw()
                 }
                 holder.appliedEpoch = epochState.value
@@ -288,6 +321,7 @@ internal suspend fun buildRelief(holder: SceneHolder, climb: Climb, slot: Slot, 
         components[TransformComponent::class.java]?.setPosition(Vector3(0f, pinH / 2f, 0f))
     })
     table.addChild(rider)
+    holder.rider = rider
 
     // summit pole + floating name label that always faces the viewer
     val poleH = 0.05f / sizeM
