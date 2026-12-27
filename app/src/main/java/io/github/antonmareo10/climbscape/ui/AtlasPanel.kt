@@ -192,6 +192,9 @@ fun AtlasPanel() {
                 if (compare == null) {
                     Button(onClick = { choosingCompare = !choosingCompare }) { Text(if (choosingCompare) "Cancel" else "Compare…") }
                 } else {
+                    Button(onClick = { ClimbStore.setSameScale(!sameScale) }) {
+                        Text(if (sameScale) "Same scale: on" else "Same scale: off")
+                    }
                     Button(onClick = {
                         navigator.closeWindowContainer(RELIEF_ID, Slot.COMPARE.tag)
                         ClimbStore.closeCompare()
