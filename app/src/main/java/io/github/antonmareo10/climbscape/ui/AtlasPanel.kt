@@ -191,14 +191,6 @@ fun AtlasPanel() {
                 Spacer(Modifier.weight(1f))
                 if (compare == null) {
                     Button(onClick = { choosingCompare = !choosingCompare }) { Text(if (choosingCompare) "Cancel" else "Compare…") }
-                } else {
-                    Button(onClick = { ClimbStore.setSameScale(!sameScale) }) {
-                        Text(if (sameScale) "Same scale: on" else "Same scale: off")
-                    }
-                    Button(onClick = {
-                        navigator.closeWindowContainer(RELIEF_ID, Slot.COMPARE.tag)
-                        ClimbStore.closeCompare()
-                    }) { Text("End comparison") }
                 }
                 Button(onClick = {
                     scope.launch {
@@ -210,10 +202,27 @@ fun AtlasPanel() {
                     }
                 }) { Text("Table mode") }
             }
-            val shownEx = cappedExaggeration(main, reliefSize(main, mainId, compareId, sameScale), exaggeration)
+            if (compare != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(
+                        "Comparing with ${compare.name.substringBefore(" (")}",
+                        color = PicoTheme.colorScheme.labelSecondary, style = PicoTheme.typography.labelMedium
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Button(onClick = { ClimbStore.setSameScale(!sameScale) }) {
+                        Text(if (sameScale) "Same scale: on" else "Same scale: off")
+                    }
+                    Button(onClick = {
+                        navigator.closeWindowContainer(RELIEF_ID, Slot.COMPARE.tag)
+                        ClimbStore.closeCompare()
+                    }) { Text("End comparison") }
+                }
+            }
+            val shownEx = shownExaggeration(main, mainId, compareId, sameScale, exaggeration)
             if (shownEx < exaggeration) {
                 Text(
-                    "${main.name} is shown at ${fmt1(shownEx)}× in the window so its summit stays below eye level.",
+                    if (compareId != null && sameScale) "Both reliefs are shown at ${fmt1(shownEx)}× so their heights compare honestly and the summits stay low."
+                    else "${main.name} is shown at ${fmt1(shownEx)}× in the window so its summit stays low.",
                     color = PicoTheme.colorScheme.labelSecondary, style = PicoTheme.typography.bodySmall
                 )
             }
@@ -283,7 +292,7 @@ private fun ProfileCard(main: Climb, compare: Climb?) {
     val yMin = (Math.floor((lo - 50) / 200.0) * 200).toFloat().coerceAtLeast(0f)
     val yMax = (Math.ceil((hi + 80) / 200.0) * 200).toFloat()
     val here = main.sampleAt(mainD)
-    val localGrade = here.g
+    val localGrade = main.gradeAhead(mainD)
 
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(PicoTheme.colorScheme.fillSecondary).padding(18.dp),

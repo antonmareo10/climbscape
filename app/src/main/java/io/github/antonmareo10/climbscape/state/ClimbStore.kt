@@ -9,7 +9,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
@@ -20,6 +23,11 @@ enum class Slot(val tag: String) { MAIN("main"), COMPARE("compare");
 
     companion object { fun of(tag: String?) = entries.firstOrNull { it.tag == tag } ?: MAIN }
 }
+
+/** Moments of a ride that the 3D scenes mark with a sound. */
+enum class RideEventKind { START, SUMMIT }
+
+data class RideEvent(val slot: Slot, val kind: RideEventKind)
 
 /**
  * Process-wide state shared by every container of the app (the atlas panel, the relief volumes and the
@@ -74,7 +82,21 @@ object ClimbStore {
     val mainReliefOpen: StateFlow<Boolean> = _mainReliefOpen.asStateFlow()
     fun setMainReliefOpen(open: Boolean) { _mainReliefOpen.value = open }
 
+    /** Ride starts and summit arrivals, for the spatial sounds of each relief. */
+    private val _rideEvents = MutableSharedFlow<RideEvent>(extraBufferCapacity = 8)
+    val rideEvents: SharedFlow<RideEvent> = _rideEvents.asSharedFlow()
+
+    /** Becomes true once the user has tapped or dragged a relief; until then the panels show a short hint. */
+    private val _gestureUsed = MutableStateFlow(false)
+    val gestureUsed: StateFlow<Boolean> = _gestureUsed.asStateFlow()
+    fun markGestureUsed() { _gestureUsed.value = true }
+
+    /** True while the table Stage is open; the minimised windows then stay silent so sounds are not doubled. */
+    @Volatile var tableOpen = false
+
     private val models = HashMap<Pair<String, Float>, RideModel>()
+
+    private fun openSlots(): List<Slot> = if (_compareId.value == null) listOf(Slot.MAIN) else listOf(Slot.MAIN, Slot.COMPARE)
 
     fun rideModel(climbId: String, wkg: Float = _wattsPerKg.value): RideModel =
         models.getOrPut(climbId to wkg) { RideModel(climb(climbId), wkg) }
@@ -139,6 +161,7 @@ object ClimbStore {
 
     fun play() {
         if (_simTime.value >= raceEnd() - 0.5f) _simTime.value = 0f
+        if (_simTime.value < 1f) openSlots().forEach { _rideEvents.tryEmit(RideEvent(it, RideEventKind.START)) }
         _playing.value = true
         ticker?.cancel()
         ticker = scope.launch {
@@ -149,8 +172,14 @@ object ClimbStore {
                 val dt = (now - last) / 1e9f
                 last = now
                 val end = raceEnd()
-                val t = (_simTime.value + dt * playbackRate).coerceAtMost(end)
+                val before = _simTime.value
+                val t = (before + dt * playbackRate).coerceAtMost(end)
                 _simTime.value = t
+                openSlots().forEach { slot ->
+                    val id = climbIdFor(slot) ?: return@forEach
+                    val finish = rideModel(id).totalTimeS
+                    if (before < finish && t >= finish) _rideEvents.tryEmit(RideEvent(slot, RideEventKind.SUMMIT))
+                }
                 if (t >= end) _playing.value = false
             }
         }

@@ -40,6 +40,7 @@ import androidx.core.content.ContextCompat
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.LookAtComponent
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.ViewCoordinateSpace
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.sense.base.AnchorUpdate
 import com.pico.spatial.sense.base.SemanticLabelType
@@ -52,11 +53,13 @@ import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.gesture.detectSpatialDragGesture
+import com.pico.spatial.ui.foundation.gesture.detectSpatialTapGesture
 import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import io.github.antonmareo10.climbscape.data.formatDuration
 import io.github.antonmareo10.climbscape.state.ClimbStore
 import io.github.antonmareo10.climbscape.state.Slot
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -99,7 +102,12 @@ fun TableStage() {
         navigator.closeStage()
     }
 
+    LaunchedEffect(mainId) {
+        ClimbStore.rideEvents.collect { e -> if (e.slot == Slot.MAIN) holder.play(e.kind) }
+    }
+
     DisposableEffect(Unit) {
+        ClimbStore.tableOpen = true
         RiderSystemRegistry.acquire()
         // only the table-top relief should be visible while the stage is open; the windows come back on exit
         hidden = TABLE_HIDES.filter { id ->
@@ -108,8 +116,14 @@ fun TableStage() {
         }
         Log.i(TAG, "minimized windows: $hidden")
         onDispose {
+            ClimbStore.tableOpen = false
             RiderSystemRegistry.release()
             runCatching { PlaneTrackingManager.stop() }
+            // the stage was closed some other way (not with our button): try to bring the windows back anyway
+            hidden.forEach { id ->
+                val ok = runCatching { navigator.restoreWindowContainer(id, null) }.getOrDefault(false)
+                Log.i(TAG, "restore on dispose $id -> $ok")
+            }
         }
     }
 
@@ -123,6 +137,8 @@ fun TableStage() {
             else -> "Placed on the ${s.what} in your room. Walk around it."
         }
         Log.i(TAG, "table spot: $s granted=$granted")
+        // turn the relief so its lowest edge faces the user (who stands at the stage origin)
+        holder.yaw = climb.viewYaw + Math.toDegrees(atan2(-s.top.x, -s.top.z).toDouble()).toFloat()
         spot = s
     }
 
@@ -132,6 +148,21 @@ fun TableStage() {
                 detectSpatialDragGesture(context) { drag ->
                     holder.yaw += drag.dragAmount.x * 0.25f
                     holder.applyYaw()
+                    ClimbStore.markGestureUsed()
+                }
+            }.pointerInput(mainId) {
+                detectSpatialTapGesture(context) { tap ->
+                    val content = holder.content ?: return@detectSpatialTapGesture
+                    val table = holder.table ?: return@detectSpatialTapGesture
+                    val inView = content.convertPosition(
+                        Vector3(tap.position.x, tap.position.y, tap.position.z),
+                        ViewCoordinateSpace.Local, content.localSpatialCoordinateSpace
+                    )
+                    val local = table.convertPositionFrom(inView, null)
+                    val d = climb.nearestDistance(local.x, local.z)
+                    Log.i(TAG, "table tap local=$local -> d=$d")
+                    ClimbStore.markGestureUsed()
+                    ClimbStore.seekMainTo(d)
                 }
             },
             attachments = {
@@ -139,6 +170,7 @@ fun TableStage() {
                 AttachmentPanel(id = "summit") { SummitLabel(climb) }
             },
             initial = { content, attachments ->
+                holder.content = content
                 val r = Entity().apply { setName("tableRoot") }
                 content.addEntity(r)
                 root = r
@@ -148,7 +180,7 @@ fun TableStage() {
                 r.addChild(table)
                 attachments.entity("hud")?.let { hud ->
                     hud.components.set(LookAtComponent().apply { setViewerAsTarget(); alignLocalUpToWorldUp = true })
-                    hud.components[TransformComponent::class.java]?.setScaleVector(Vector3(1.5f, 1.5f, 1.5f))
+                    hud.components[TransformComponent::class.java]?.setScaleVector(Vector3(1.7f, 1.7f, 1.7f))
                     r.addChild(hud)
                 }
             },
@@ -159,10 +191,18 @@ fun TableStage() {
                     // relief base sits just above the surface (its skirt hangs 3.5 % of its width below the base)
                     val topLocal = r.convertPositionFrom(Vector3(s.top.x, s.top.y + 0.036f * s.sizeM + 0.004f, s.top.z), null)
                     holder.base = topLocal
-                    holder.apply(s.sizeM, ex, climb)
+                    holder.apply(s.sizeM, cappedExaggeration(climb, s.sizeM, ex, holder.maxReliefM), climb)
                     holder.applyYaw()
+                    // HUD at the front-right corner of the relief, on the user's side, so it never hides the mountain
+                    val dist = maxOf(0.01f, hypot(s.top.x, s.top.z))
+                    val fx = s.top.x / dist
+                    val fz = s.top.z / dist
+                    val side = s.sizeM * 0.5f + 0.42f
+                    val front = s.sizeM * 0.3f
                     attachments.entity("hud")?.components?.get(TransformComponent::class.java)?.setPosition(
-                        r.convertPositionFrom(Vector3(s.top.x, s.top.y + 0.55f, s.top.z - s.sizeM * 0.55f), null)
+                        r.convertPositionFrom(
+                            Vector3(s.top.x - fz * side - fx * front, s.top.y + 0.2f, s.top.z + fx * side - fz * front), null
+                        )
                     )
                 }
             }
@@ -180,6 +220,8 @@ private fun TableHud(status: String, onExit: () -> Unit) {
     val model = ClimbStore.rideModel(climb.id, wkg)
     val d = model.distanceAt(t)
     val s = climb.sampleAt(d)
+    val g = climb.gradeAhead(d)
+    val gestureUsed by ClimbStore.gestureUsed.collectAsState()
     Column(
         Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xE6111821)).padding(horizontal = 24.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -187,13 +229,14 @@ private fun TableHud(status: String, onExit: () -> Unit) {
         Text(climb.name, color = Color.White, style = PicoTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("km ${fmt1(d / 1000f)}  ·  ${fmtInt(s.e)} m  ·", color = Color.White, style = PicoTheme.typography.bodyLarge)
-            Box(Modifier.size(12.dp).clip(RoundedCornerShape(6.dp)).background(gradeColor(climb, s.g)))
+            Box(Modifier.size(12.dp).clip(RoundedCornerShape(6.dp)).background(gradeColor(climb, g)))
             Text(
-                "${fmt1(s.g)} %  ·  ${formatDuration(minOf(t, model.totalTimeS))} at ${fmt1(wkg)} W/kg",
+                "${fmt1(g)} %  ·  ${formatDuration(minOf(t, model.totalTimeS))} at ${fmt1(wkg)} W/kg",
                 color = Color.White, style = PicoTheme.typography.bodyLarge
             )
         }
         Text(status, color = Color(0xFFB9C3CE), style = PicoTheme.typography.bodySmall)
+        if (!gestureUsed) Text(GESTURE_HINT, color = Color(0xFFFFC21A), style = PicoTheme.typography.bodySmall)
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(

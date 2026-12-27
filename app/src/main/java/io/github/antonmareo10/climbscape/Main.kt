@@ -30,7 +30,7 @@ fun mainApp(scope: SpatialAppScope) =
         WindowContainer(
             id = ATLAS_ID,
             form = Form.Planar,
-            defaultSize = WindowContainerSize(1240.dp, 800.dp),
+            defaultSize = WindowContainerSize(1240.dp, 900.dp),
             placement = {
                 containers.firstOrNull { it.id == MAIN_RELIEF_ID }?.let { Placement.left(it) } ?: Placement.none()
             },

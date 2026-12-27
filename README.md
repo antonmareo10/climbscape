@@ -16,10 +16,10 @@ so you can see in a glance where it hurts and how the road fights the mountain.
 | | |
 |---|---|
 | **Atlas** (planar window) | Pick a climb; read length, climbing, average and steepest gradients and summit height; tap the gradient-coloured profile to move the rider. |
-| **3D relief** (volumetric window) | The terrain and the road at table scale. Drag to turn it; look at the road and pinch to jump the rider there. Vertical scale: true 1×, 1.5×, 2× or 3×. |
-| **Ride it** | Set your power in W/kg and watch a rider climb at 60× speed, with live km, altitude, gradient and time. Times come from a physics model, not a guess. |
-| **Compare** | Open a second climb in its own volumetric window, optionally at the same scale, and race both riders on the same clock. |
-| **Table mode** | A Mixed (passthrough) Full Space stage. Plane detection picks a table, then a bed, then any furniture-height surface within 4 m, and lays the relief on it (up to 1.1 m wide), so you can walk around the mountain. |
+| **3D relief** (volumetric window) | The terrain and the road at table scale. Drag to turn it; look at the road and pinch to jump the rider there (a one-line hint says so until you try it). Vertical scale: true 1×, 1.5×, 2× or 3×. |
+| **Ride it** | Set your power in W/kg and watch a rider climb at 60× speed, with live km, altitude, gradient of the next 100 m and time. Times come from a physics model, not a guess. A soft chime plays from the rider at the start and a bell rings from the summit flag on arrival, as spatial sound. |
+| **Compare** | Open a second climb in its own volumetric window, optionally at the same scale (same width and same height scale), and race both riders on the same clock. |
+| **Table mode** | A Mixed (passthrough) Full Space stage. Plane detection picks a table, then a bed, then any furniture-height surface within 4 m, and lays the relief on it (up to 1.1 m wide) with its lowest edge towards you, so you can walk around the mountain. Pinch the road there too. |
 
 | Atlas + relief | Table mode on a detected surface |
 |---|---|
@@ -54,8 +54,8 @@ All images are screenshots of the app running in the official PICO OS 6 emulator
 Tested on the PICO OS 6 emulator (PICO CLI 1.0.1). Built for PICO OS 6 devices, but not yet run on a headset.
 Table mode has been tested only in the emulator's bedroom, where it picks the bed.
 
-1. Download `climbscape-1.0.0.apk` from the [latest release](../../releases/latest).
-2. Install it: `adb install climbscape-1.0.0.apk`
+1. Download `climbscape-1.0.1.apk` from the [latest release](../../releases/latest).
+2. Install it: `adb install climbscape-1.0.1.apk`
 3. Launch **Climbscape** from the app library, or run
    `adb shell am start -n io.github.antonmareo10.climbscape/.platform.LaunchActivity`
 
@@ -63,12 +63,12 @@ In the emulator the mouse is your gaze and a left click is a pinch.
 
 Suggested test path (about 3 minutes):
 
-1. The Angliru relief opens in front of you and the atlas opens to its left.
+1. The Angliru relief opens in front of you and the atlas opens to its left. The hint under the relief shows the two gestures.
 2. In the atlas, press **Ride it**: the yellow rider climbs and the info panel under the relief updates.
 3. Pinch on the road in the 3D relief: the rider jumps to that point. Pinch-drag the relief to turn it.
 4. Move the **W/kg** slider and watch the estimated time change. Try **2×** and **3×** vertical scale.
-5. Press **Compare…** and pick **Alpe d'Huez**: a second relief opens to the right (it may open a little far;
-   you can move it). Press **Ride it** to race both.
+5. Press **Compare…** and pick **Alpe d'Huez**: a second relief opens to the right (PICO OS places it, and in the
+   emulator it opens about 70° to the right; turn to see it or move it). Press **Ride it** to race both.
 6. Press **Table mode** and allow **Spatial Data**. In the emulator's bedroom the relief lands on the bed.
    Walk around it, then press **Leave table mode**: the windows come back.
 
@@ -111,7 +111,9 @@ logcat, and iterated on what it saw. The PICO SDK reference bundled with the CLI
 Claude Code also launched **Claude Fable 5.2** sub-agents to read and summarise that reference and the hackathon
 rules, and to review the submission. `pico-cli interact` cannot perform 3D gestures, so the tap-on-road and
 drag-to-rotate gestures were tested with real mouse clicks in the emulator window. No AI-generated images, video
-or audio are used in the app or the demo video.
+or audio are used in the app or the demo video; the two sounds are synthesised from sine waves by
+`tools/make_sounds.py`. Screenshots, logs and the fixes from those test loops are in
+[docs/agent-loop](docs/agent-loop/README.md).
 
 ## Licence
 

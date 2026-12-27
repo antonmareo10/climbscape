@@ -60,6 +60,16 @@ data class Climb(
     fun nearestDistance(x: Float, z: Float): Float =
         profile.minBy { (it.x - x) * (it.x - x) + (it.z - z) * (it.z - z) }.d
 
+    /**
+     * Gradient (%) of the road over the next [windowM] metres from [distanceM] (the last [windowM] at the summit).
+     * Reads better on the HUD than the smoothed point grade, which can show a small dip at the very start.
+     */
+    fun gradeAhead(distanceM: Float, windowM: Float = 100f): Float {
+        val w = minOf(windowM, lengthM)
+        val a = distanceM.coerceIn(0f, lengthM - w)
+        return (sampleAt(a + w).e - sampleAt(a).e) / w * 100f
+    }
+
     /** Interpolated profile state at a distance along the climb. */
     fun sampleAt(distanceM: Float): ProfilePoint {
         val d = distanceM.coerceIn(0f, lengthM)

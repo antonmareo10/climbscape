@@ -34,12 +34,18 @@ import com.pico.spatial.core.ecs.Component
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.EntityQueryCondition
 import com.pico.spatial.core.ecs.InteractableComponent
+import com.pico.spatial.core.ecs.LoadType
 import com.pico.spatial.core.ecs.LookAtComponent
 import com.pico.spatial.core.ecs.ModelEntity
+import com.pico.spatial.core.ecs.ObjectAudioComponent
 import com.pico.spatial.core.ecs.SceneUpdateContext
 import com.pico.spatial.core.ecs.System
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.ViewCoordinateSpace
+import com.pico.spatial.core.ecs.audio.AudioPlayerController
+import com.pico.spatial.core.ecs.audio.Directivity
+import com.pico.spatial.core.ecs.audio.DistanceAttenuationMode
+import com.pico.spatial.core.ecs.resource.AudioResource
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
@@ -62,6 +68,7 @@ import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import io.github.antonmareo10.climbscape.data.Climb
 import io.github.antonmareo10.climbscape.data.formatDuration
 import io.github.antonmareo10.climbscape.state.ClimbStore
+import io.github.antonmareo10.climbscape.state.RideEventKind
 import io.github.antonmareo10.climbscape.state.Slot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -70,6 +77,9 @@ private const val TAG = "Climbscape"
 
 /** Secondary text on the dark label chips that float inside the volume. */
 private val OnDarkSecondary = Color(0xFFB9C3CE)
+
+/** First-run hint shown until the user taps or drags a relief. */
+const val GESTURE_HINT = "Pinch the road to move the rider. Pinch and drag to turn the relief."
 
 /** Width of the terrain square in metres inside the volume (kept inside the bounds at any yaw). */
 const val RELIEF_SIZE_M = 0.64f
@@ -121,8 +131,11 @@ internal class SceneHolder {
     var scaled: MutableList<Entity> = mutableListOf()
     var summit: Entity? = null
     var rider: Entity? = null
+    /** Spatial sounds: a bell from the summit pole when a rider arrives, a short lift from the rider at the start. */
+    var summitAudio: AudioPlayerController? = null
+    var startAudio: AudioPlayerController? = null
     var yaw = -20f
-    /** Tallest the relief may get in metres; keeps summits below eye level in the windows. */
+    /** Tallest the relief may get in metres; keeps summits low in the windows. */
     var maxReliefM = WINDOW_MAX_RELIEF_M
     var appliedSize = -1f
     var appliedEx = -1f
@@ -131,13 +144,18 @@ internal class SceneHolder {
     var base = Vector3(0f, RELIEF_BASE_Y, 0f)
     private var appliedBase: Vector3? = null
 
+    fun play(kind: RideEventKind) {
+        val c = (if (kind == RideEventKind.SUMMIT) summitAudio else startAudio) ?: return
+        runCatching { c.seekTo(0L); c.play() }.onFailure { Log.w(TAG, "sound $kind failed", it) }
+    }
+
     fun applyYaw() {
         table?.components?.get(TransformComponent::class.java)?.setEulerAngles(EulerAngles(0f, yaw, 0f))
     }
 
-    fun apply(size: Float, chosenEx: Float, climb: Climb) {
+    /** Sizes and places the relief; [ex] is the vertical exaggeration to show (already capped). */
+    fun apply(size: Float, ex: Float, climb: Climb) {
         val t = table ?: return
-        val ex = cappedExaggeration(climb, size, chosenEx, maxReliefM)
         if (size != appliedSize || base != appliedBase) {
             (pivot ?: t).components[TransformComponent::class.java]?.apply {
                 setScaleVector(Vector3(size, size, size))
@@ -164,6 +182,20 @@ internal class SceneHolder {
 fun cappedExaggeration(climb: Climb, sizeM: Float, ex: Float, maxM: Float = WINDOW_MAX_RELIEF_M): Float {
     val trueHeight = climb.reliefTop * sizeM
     return if (trueHeight * ex <= maxM) ex else maxOf(1f, maxM / trueHeight)
+}
+
+/**
+ * Exaggeration to show for [climb]. With "same scale" in compare mode both reliefs use the lower of their capped
+ * values, so heights compare as honestly as widths.
+ */
+fun shownExaggeration(climb: Climb, mainId: String, compareId: String?, sameScale: Boolean, chosenEx: Float,
+                      maxM: Float = WINDOW_MAX_RELIEF_M): Float {
+    val own = cappedExaggeration(climb, reliefSize(climb, mainId, compareId, sameScale), chosenEx, maxM)
+    if (compareId == null || !sameScale) return own
+    return listOf(mainId, compareId).minOf { id ->
+        val c = ClimbStore.climb(id)
+        cappedExaggeration(c, reliefSize(c, mainId, compareId, true), chosenEx, maxM)
+    }
 }
 
 /** Real-world-proportional size of a relief: with "same scale", the larger-area climb fills the volume. */
@@ -215,6 +247,10 @@ private fun ReliefScene(slot: Slot, climb: Climb) {
     val compareIdState = ClimbStore.compareId.collectAsState()
     val epochState = ClimbStore.viewEpoch.collectAsState()
 
+    LaunchedEffect(slot) {
+        ClimbStore.rideEvents.collect { e -> if (e.slot == slot && !ClimbStore.tableOpen) holder.play(e.kind) }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             holder.pivot?.destroy()
@@ -230,6 +266,7 @@ private fun ReliefScene(slot: Slot, climb: Climb) {
                 detectSpatialDragGesture(context) { drag ->
                     holder.yaw += drag.dragAmount.x * 0.25f
                     holder.applyYaw()
+                    ClimbStore.markGestureUsed()
                 }
             }
             .pointerInput(climb.id) {
@@ -243,6 +280,7 @@ private fun ReliefScene(slot: Slot, climb: Climb) {
                     val local = table.convertPositionFrom(inView, null)
                     val d = climb.nearestDistance(local.x, local.z)
                     Log.i(TAG, "tap view=$inView local=$local -> d=$d")
+                    ClimbStore.markGestureUsed()
                     if (slot == Slot.MAIN) ClimbStore.seekMainTo(d)
                     else ClimbStore.seekTime(ClimbStore.rideModel(climb.id).timeAt(d))
                 }
@@ -261,7 +299,7 @@ private fun ReliefScene(slot: Slot, climb: Climb) {
             content.addEntity(pivot)
             holder.pivot = pivot
             holder.table = table
-            holder.apply(size, exState.value, climb)
+            holder.apply(size, shownExaggeration(climb, mainIdState.value, compareIdState.value, sameScaleState.value, exState.value), climb)
             holder.applyYaw()
 
             attachments.entity("info")?.let { info ->
@@ -274,7 +312,7 @@ private fun ReliefScene(slot: Slot, climb: Climb) {
         },
         update = { _, _ ->
             val size = reliefSize(climb, mainIdState.value, compareIdState.value, sameScaleState.value)
-            holder.apply(size, exState.value, climb)
+            holder.apply(size, shownExaggeration(climb, mainIdState.value, compareIdState.value, sameScaleState.value, exState.value), climb)
             if (epochState.value != holder.appliedEpoch) {
                 if (holder.appliedEpoch >= 0) {
                     holder.yaw = climb.viewYaw + WINDOW_YAW_OFFSET
@@ -322,6 +360,7 @@ internal suspend fun buildRelief(holder: SceneHolder, climb: Climb, slot: Slot, 
     })
     table.addChild(rider)
     holder.rider = rider
+    holder.startAudio = attachSound(rider, "start", 0.55f)
 
     // summit pole + floating name label that always faces the viewer
     val poleH = 0.05f / sizeM
@@ -339,9 +378,19 @@ internal suspend fun buildRelief(holder: SceneHolder, climb: Climb, slot: Slot, 
     }
     table.addChild(summit)
     holder.summit = summit
+    holder.summitAudio = attachSound(summit, "summit", 0.8f)
     holder.table = table
     return table
 }
+
+/** Gives [entity] a positional (object) sound from assets/audio/[name].wav; sound is optional, so failures only log. */
+private fun attachSound(entity: Entity, name: String, volume: Float): AudioPlayerController? = runCatching {
+    val res = AudioResource.load("climbscape-$name", "asset://audio/$name.wav", LoadType.FROM_ASSETS)
+    entity.components.set(
+        ObjectAudioComponent(volume, Directivity(0f, 0f), DistanceAttenuationMode.INVERSE_SQUARED, 0.3f)
+    )
+    entity.prepareAudio(res)
+}.onFailure { Log.w(TAG, "sound $name unavailable", it) }.getOrNull()
 
 /** Low-resolution collision mesh from the exported heightfield (model units, unexaggerated). */
 internal fun heightfieldMesh(climb: Climb): MeshResource {
@@ -381,6 +430,8 @@ private fun InfoPanel(slot: Slot, climb: Climb) {
     val model = ClimbStore.rideModel(climb.id, wkg)
     val d = model.distanceAt(t)
     val s = climb.sampleAt(d)
+    val g = climb.gradeAhead(d)
+    val gestureUsed by ClimbStore.gestureUsed.collectAsState()
     val accent = if (slot == Slot.MAIN) Color(0xFFFFC21A) else Color(0xFF5B8DEF)
     val navigator = LocalSpatialNavigator.current
     Row(
@@ -400,11 +451,14 @@ private fun InfoPanel(slot: Slot, climb: Climb) {
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("km ${fmt1(d / 1000f)}  ·  ${fmtInt(s.e)} m  ·", color = Color.White, style = PicoTheme.typography.bodyMedium)
-            Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(gradeColor(climb, s.g)))
+            Box(Modifier.size(10.dp).clip(RoundedCornerShape(5.dp)).background(gradeColor(climb, g)))
             Text(
-                "${fmt1(s.g)} %  ·  ${formatDuration(minOf(t, model.totalTimeS))} at ${fmt1(wkg)} W/kg",
+                "${fmt1(g)} %  ·  ${formatDuration(minOf(t, model.totalTimeS))} at ${fmt1(wkg)} W/kg",
                 color = Color.White, style = PicoTheme.typography.bodyMedium
             )
+        }
+        if (!gestureUsed && slot == Slot.MAIN) {
+            Text(GESTURE_HINT, color = Color(0xFFFFC21A), style = PicoTheme.typography.labelMedium)
         }
     }
     if (slot == Slot.MAIN) {
